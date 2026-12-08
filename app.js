@@ -5,6 +5,8 @@ const AXIS = () => window.CHART_AXIS || "season";           // "season" | "episo
 const unitOf = e => ATE.unitOf(e, AXIS());                  // which chart column an episode lives in
 let CATS = [];                                              // resolved after the show package loads
 let SHOW = null, SLUG = "", MODEL = null;                    // current show.json + slug + ATE.prepare() output
+let ENTRY = null;                                            // this show's shows/index.json row (e.g. .places)
+let PLACEMAP = null;                                         // PlaceMap instance when the show has a town map
 const state = ATE.emptyState();                              // filter state — shape defined in filter.js
 let EPS=[], CHAR_COUNT={}, BARS=[];
 const watched = new Set();
@@ -27,7 +29,7 @@ async function boot(){
   if(!SLUG){ renderLanding(index); return; }
   let show=null; try{ const r=await fetch(`/shows/${SLUG}/show.json`); if(r.ok) show=await r.json(); }catch{}
   if(!show){ $("#notfound").hidden=false; document.title="Not found — skipto.tv"; track("show_not_found",{slug:SLUG}); return; }
-  SHOW=show; applyTheme(show); fillShowChrome(show,index);
+  SHOW=show; ENTRY=index.find(x=>x.slug===SLUG)||{}; applyTheme(show); fillShowChrome(show,index);
   try{ window.posthog && posthog.register({show:SLUG}); }catch{}
   await loadScript(`/shows/${SLUG}/eras.js`); await loadScript(`/shows/${SLUG}/tags.js`);
   CATS = window.ERA_CATS;
@@ -72,11 +74,12 @@ function renderLanding(index){
 async function load(){
   const episodes = await (await fetch(`/shows/${SLUG}/episodes.json`)).json();
   let cast={}; try { cast = await (await fetch(`/shows/${SLUG}/cast.json`)).json(); } catch {}
-  MODEL = ATE.prepare({episodes, cast, epTags:window.EP_TAGS, tagDefs:window.TAG_DEFS, eraCats:CATS, eras:window.ERAS, seasonMeta:window.SEASON_META, axis:AXIS()});
+  let places=null; if(ENTRY.places){ try { const r=await fetch(`/shows/${SLUG}/places.json`); if(r.ok) places=await r.json(); } catch {} }
+  MODEL = ATE.prepare({episodes, cast, epTags:window.EP_TAGS, tagDefs:window.TAG_DEFS, eraCats:CATS, eras:window.ERAS, seasonMeta:window.SEASON_META, axis:AXIS(), places});
   ({eps:EPS, seasons:SEASONS, units:UNITS, charCount:CHAR_COUNT, bars:BARS} = MODEL);
   document.documentElement.style.setProperty("--ncols",UNITS.length);
   document.documentElement.classList.toggle("axis-episode",AXIS()==="episode");
-  buildChart(); buildFilters(); const ep=readHash(); render();
+  buildChart(); buildFilters(); buildPlaces(); const ep=readHash(); render();
   if(ep){ const e=EPS.find(x=>x.code===ep.toUpperCase()); if(e) openModal(e); }
 }
 // ---------- URL state ----------
@@ -85,7 +88,7 @@ function writeHash(){
   const h=ATE.stateToHash(state); history.replaceState(null,"",location.pathname+(h?"#"+h:""));
 }
 function readHash(){ // returns the `ep` code to open, if any
-  const {state:st, ep, empty}=ATE.hashToState(location.hash,{tagDefs:TAG_DEFS,bars:BARS}); if(empty)return "";
+  const {state:st, ep, empty}=ATE.hashToState(location.hash,{tagDefs:TAG_DEFS,bars:BARS,places:MODEL.places}); if(empty)return "";
   Object.assign(state, st);
   if(state.eras.length) setChartExpanded(true,false);
   $("#charSelect").value=state.char; $("#search").value=state.q; $("#searchMobile").value=state.q;
@@ -168,6 +171,70 @@ function syncChart(){
   $("#clearEra").hidden=state.eras.length===0;
 }
 
+// ---------- town map (shows with places.json) ----------
+const hasPlaces = () => MODEL && MODEL.places.length>0;
+const townsOf = e => state.placeAny ? e.townsAll : e.towns;
+function buildPlaces(){
+  if(!hasPlaces()) return;
+  $("#placeWrap").hidden=false; $("#placeGroup").hidden=false;
+  const cr=MODEL.placesCredit;
+  if(cr) $("#placeCredit").innerHTML=`${cr.url?`<a href="${esc(cr.url)}" target="_blank" rel="noopener">${esc(cr.label)}</a>`:esc(cr.label)}${cr.source?` · <a href="${esc(cr.source)}" target="_blank" rel="noopener">see the original map</a>`:""}`;
+  $("#placeSelect").onchange=e=>pickPlace(e.target.value,"sidebar",true);
+  const setMode=any=>{ if(state.placeAny===any) return; state.placeAny=any; track("place_mode_changed",{mode:any?"any":"primary"}); render(); };
+  $("#placeModeMain").onclick=()=>setMode(false); $("#placeModeAny").onclick=()=>setMode(true);
+  const open=localStorage.getItem("ate_places_open")!=="0";
+  setPlacesOpen(open,false);
+  $("#togglePlaces").onclick=()=>setPlacesOpen($("#placeBody").hidden);
+  fetch("/assets/us-states.json").then(r=>r.json()).then(states=>{
+    PLACEMAP=PlaceMap.create($("#placeMap"),{states,places:MODEL.places,onPick:n=>pickPlace(n,"map"),onHover:showTip});
+    render();
+  }).catch(()=>{ $("#placeMap").innerHTML='<div class="muted tiny">Map outline failed to load. The Town filter in the sidebar still works.</div>'; });
+}
+function setPlacesOpen(open,persist=true){
+  $("#placeBody").hidden=!open; $("#togglePlaces").textContent=open?"Hide town map":"Show town map";
+  $("#togglePlaces").setAttribute("aria-expanded",String(open));
+  if(persist){ localStorage.setItem("ate_places_open",open?"1":"0"); track("place_map_toggled",{open}); }
+}
+// toggle: picking the selected town again clears it (map); the sidebar select sets exactly
+function pickPlace(name,source,exact=false){
+  const next = exact ? name : (state.place===name ? "" : name);
+  if(next && next!==state.place) track("place_selected",{place:next,source,mode:state.placeAny?"any":"primary"});
+  state.place=next; showTip(null); render();
+}
+function showTip(p,n,el){
+  const tip=$("#placeTip");
+  if(!p){ tip.hidden=true; return; }
+  const eps=EPS.filter(e=>(state.placeAny?e.townsAll:e.towns).includes(p.name));
+  const shown=placeCountsList().filter(e=>townsOf(e).includes(p.name));
+  tip.innerHTML=`<b>${esc(p.name)}</b> <span class="muted">${n} episode${n===1?"":"s"}${shown.length<eps.length?` here (of ${eps.length})`:""}</span>`+
+    `<div class="tiny">${shown.slice(0,5).map(e=>`${e.code} · ${esc(e.title)}`).join("<br>")}${shown.length>5?`<br>+${shown.length-5} more`:""}</div>`;
+  tip.hidden=false;
+  const box=$("#placeBody").getBoundingClientRect(), r=el.getBoundingClientRect();
+  const x=Math.min(r.left-box.left+r.width/2+12, box.width-tip.offsetWidth-8), y=r.top-box.top+r.height/2+12;
+  tip.style.left=Math.max(8,x)+"px"; tip.style.top=y+"px";
+}
+// the current filter minus the town — what the bubbles count
+const placeCountsList = () => ATE.filter(EPS,{...state,place:""},{axis:AXIS(),watched});
+function renderPlaces(){
+  if(!hasPlaces()) return;
+  const counts=new Map();
+  placeCountsList().forEach(e=>townsOf(e).forEach(t=>counts.set(t,(counts.get(t)||0)+1)));
+  const onAny=state.placeAny;
+  $("#placeModeMain").classList.toggle("on",!onAny); $("#placeModeAny").classList.toggle("on",onAny);
+  $("#placeModeMain").setAttribute("aria-pressed",String(!onAny)); $("#placeModeAny").setAttribute("aria-pressed",String(onAny));
+  $("#placeSummary").textContent=`${counts.size} of ${MODEL.places.length} towns`;
+  if(PLACEMAP){
+    PLACEMAP.update(counts,state.place);
+    const el=$("#placeElsewhere"); el.innerHTML="";
+    PLACEMAP.offMap.filter(p=>counts.get(p.name)).forEach(p=>{const b=document.createElement("button");b.className="chip"+(p.name===state.place?" on":"");b.textContent=`${p.name} (${counts.get(p.name)}, off the map)`;b.onclick=()=>pickPlace(p.name,"map");el.appendChild(b);});
+  }
+  const sel=$("#placeSelect"); sel.innerHTML='<option value="">Anywhere</option>';
+  MODEL.places.filter(p=>counts.get(p.name)||p.name===state.place).sort((a,b)=>a.name.localeCompare(b.name)).forEach(p=>{
+    const o=document.createElement("option"); o.value=p.name; o.textContent=`${p.name} (${counts.get(p.name)||0})`; sel.appendChild(o);
+  });
+  sel.value=state.place;
+}
+
 // ---------- filters UI ----------
 function buildFilters(){
   const sc=$("#seasonChips");
@@ -183,7 +250,7 @@ function buildFilters(){
   $("#sort").onchange=e=>{state.sort=e.target.value;track("sort_changed",{sort:state.sort});render();};
   $("#hideWatched").onchange=e=>{state.hideWatched=e.target.checked;if(state.hideWatched){state.onlyWatched=false;$("#onlyWatched").checked=false;}render();};
   $("#onlyWatched").onchange=e=>{state.onlyWatched=e.target.checked;if(state.onlyWatched){state.hideWatched=false;$("#hideWatched").checked=false;}render();};
-  $("#resetAll").onclick=()=>{track("filters_reset");state.seasons.clear();state.tags.clear();state.eras=[];state.char="";state.q="";state.minRating=0;state.sort="air";state.hideWatched=false;state.onlyWatched=false;
+  $("#resetAll").onclick=()=>{track("filters_reset");state.seasons.clear();state.tags.clear();state.eras=[];state.char="";state.place="";state.placeAny=false;state.q="";state.minRating=0;state.sort="air";state.hideWatched=false;state.onlyWatched=false;
     $("#search").value="";$("#searchMobile").value="";$("#charSelect").value="";$("#minRating").value=0;$("#minRatingOut").textContent="any";$("#sort").value="air";$("#hideWatched").checked=false;$("#onlyWatched").checked=false;render();};
   $("#surprise").onclick=()=>{const list=filtered();if(!list.length)return;const pick=list[Math.floor(Math.random()*list.length)];track("surprise_me",{pool_size:list.length,episode:pick.code,title:pick.title});openModal(pick);};
   const mob=$("#searchMobile"), desk=$("#search");
@@ -210,7 +277,8 @@ function render(){
   const list=filtered();
   $("#resultCount").textContent=`${list.length} episode${list.length===1?"":"s"}`;
   $("#drawerCount").textContent=list.length;
-  const nf=state.eras.length+state.seasons.size+state.tags.size+(state.char?1:0)+(state.minRating?1:0)+(state.hideWatched||state.onlyWatched?1:0);
+  renderPlaces();
+  const nf=state.eras.length+state.seasons.size+state.tags.size+(state.char?1:0)+(state.place?1:0)+(state.minRating?1:0)+(state.hideWatched||state.onlyWatched?1:0);
   $("#filterCount").textContent=nf; $("#filterCount").hidden=!nf;
   $("#watchedCount").textContent=`${watched.size} / ${EPS.length} watched`;
   // active filter chips
@@ -220,6 +288,7 @@ function render(){
   if(state.seasons.size) chip(`Seasons ${[...state.seasons].sort((a,b)=>a-b).join(", ")}`,()=>{state.seasons.clear();render();});
   state.tags.forEach(t=>chip(TAG_DEFS[t].label,()=>{state.tags.delete(t);render();}));
   if(state.char) chip(state.char,()=>{state.char="";$("#charSelect").value="";render();});
+  if(state.place) chip(`Town: ${state.place}${state.placeAny?" (any appearance)":""}`,()=>{state.place="";render();});
   if(state.q) chip(`"${state.q}"`,()=>{state.q="";$("#search").value="";$("#searchMobile").value="";render();});
 
   const grid=$("#grid"); grid.innerHTML="";
@@ -237,7 +306,7 @@ function render(){
       </div>
       <div class="body">
         <h3>${esc(e.title)}</h3>
-        <div class="meta">${e.air||""} · ${(SEASON_META[e.s]||{}).showrunner||"—"} era</div>
+        <div class="meta">${e.air||""} · ${(SEASON_META[e.s]||{}).showrunner||"—"} era${e.towns&&e.towns.length?` · ${esc(e.towns.slice(0,2).join(", "))}${e.towns.length>2?" +"+(e.towns.length-2):""}`:""}</div>
         <div class="sum">${esc(e.summary)}</div>
         <div class="tags">${tags}${guests}</div>
         <div class="foot"><span class="muted tiny">click for details</span>
@@ -260,6 +329,10 @@ function openModal(e){
   const tags=[...e.tags].filter(t=>TAG_DEFS[t]).map(t=>`<span class="tag">${esc(TAG_DEFS[t].label)}</span>`).join("");
   const cast=e.guests.length?`<div class="section"><h4>Guest cast</h4><div class="cast">${e.guests.map(([c,p])=>`<div><b>${esc(c)}</b> <span class="muted">— ${esc(p)}</span></div>`).join("")}</div></div>`:"";
   const big=(e.img||"").replace("medium_landscape","original_untouched");
+  const also=(e.townsAll||[]).filter(t=>!e.towns.includes(t));
+  const where=hasPlaces()&&(e.townsAll||[]).length?`<div class="section"><h4>Where</h4><div class="chips">${
+    e.towns.map(t=>`<button class="chip place" data-place="${esc(t)}" data-any="0">${esc(t)}</button>`).join("")}${
+    also.map(t=>`<button class="chip place ghost" data-place="${esc(t)}" data-any="1" title="Also appears">${esc(t)}</button>`).join("")}</div><div class="muted tiny" style="margin-top:6px">Click a town for every episode set there.${also.length?" Faded towns only appear in passing.":""}</div></div>`:"";
   $("#modalBody").innerHTML=`
     <div class="hero-img" style="background-image:url('${big}')"></div>
     <div class="mbody">
@@ -267,6 +340,7 @@ function openModal(e){
       <div class="meta">Aired ${e.air||"?"} · Season ${e.s} (${(SEASON_META[e.s]||{}).years||"?"}, ${(SEASON_META[e.s]||{}).showrunner||"—"} era)${e.rating?` · Rating ${e.rating}`:""}</div>
       <p>${esc(e.summary)||"<i>No summary.</i>"}</p>
       <div class="tags">${tags}</div>
+      ${where}
       <div class="section" style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn" id="mWatch">${watched.has(e.id)?"Watched — unmark":"Mark as watched"}</button>
         <button class="btn" id="mNext">Next episode</button>
@@ -278,6 +352,7 @@ function openModal(e){
   $("#modal").hidden=false;
   $("#mWatch").onclick=()=>{toggleWatched(e.id);openModal(e);};
   const idx=EPS.indexOf(e); $("#mNext").disabled=idx>=EPS.length-1; $("#mNext").onclick=()=>openModal(EPS[idx+1]);
+  document.querySelectorAll("#modalBody .chip.place").forEach(b=>b.onclick=()=>{state.placeAny=b.dataset.any==="1";state.place="";pickPlace(b.dataset.place,"episode");closeModal();$("#placeWrap").scrollIntoView({behavior:"smooth"});});
   document.querySelectorAll("#modalBody .ctx .bar").forEach(b=>b.onclick=()=>{toggleEra(JSON.parse(b.dataset.era),false);closeModal();window.scrollTo({top:0,behavior:"smooth"});});
 }
 function closeModal(){$("#modal").hidden=true;}

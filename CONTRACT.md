@@ -74,6 +74,16 @@ two-parters, milestones, format experiments, plus character-spotlight tags for t
 actually know; a smaller accurate set beats a padded one. Every episode should ideally have ≥1 tag; standalone
 episodes can just get the show's "classic standalone" tag.
 
+### `places.json` (optional town map)
+Adds a "Town map" panel, a Town filter (`#pl=<name>`, `&pa=1` for any appearance) and a `place` argument to the MCP
+filters. Shape: `{"credit": {"label", "url", "source"}, "places": [{"name", "lat", "lon", "primary": ["S01E01"],
+"featured": ["S01E01","S07E06"]}]}`. `primary` = the episode's story happens there; `featured` = the town appears at
+all (the engine treats it as a superset of `primary`). Names must be unique; codes must exist in episodes.json.
+`credit.label` is required: say whose data it is. The map draws the lower 48 (`assets/us-states.json`); a town
+outside the map's rectangular frame (e.g. Alaska) is listed under it as an "off the map" chip. Southern Canada and
+northern Mexico fall inside the frame and would be drawn past the outline. Run `scripts/build-index.py` after adding one, so the
+index flags the show and the explorer fetches it.
+
 ## Rules for show agents
 - Work ONLY inside `shows/<slug>/`. Do not touch anything else in the repo. Do not `git commit`.
 - Validate: `node -e` load of eras.js and tags.js (they must not throw when `window={}`), the no-overlap check,

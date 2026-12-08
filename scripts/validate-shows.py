@@ -18,6 +18,13 @@ for(const [k,label] of (w.ERA_CATS||[])){ const v=(w.ERAS||{})[k]; if(!v){errs.p
 const seasons=new Set(eps.map(e=>e.s)); for(const s of seasons) if(!(w.SEASON_META||{})[s]) errs.push(`SEASON_META missing season ${s}`);
 const keys=new Set(eps.map(e=>e.s+"."+e.e)); for(const k of Object.keys(w.EP_TAGS||{})) if(!keys.has(k)) errs.push(`EP_TAGS key ${k} not an episode`);
 for(const [k,ts] of Object.entries(w.EP_TAGS||{})) for(const t of ts) if(!(w.TAG_DEFS||{})[t]) errs.push(`EP_TAGS ${k}: unknown tag "${t}"`);
+if(fs.existsSync(dir+"/places.json")){ let pj=null; try{ pj=JSON.parse(fs.readFileSync(dir+"/places.json","utf8")); }catch(e){ errs.push("places.json: "+e.message); }
+  if(pj){ const codes=new Set(eps.map(e=>"S"+String(e.s).padStart(2,"0")+"E"+String(e.e).padStart(2,"0"))), names=new Set();
+    if(!Array.isArray(pj.places)||!pj.places.length) errs.push("places.json: places[] missing/empty");
+    if(!pj.credit||!pj.credit.label) errs.push("places.json: credit.label required (say whose data it is)");
+    for(const p of pj.places||[]){ if(!p.name||names.has(p.name)) errs.push(`places.json: missing/duplicate name ${JSON.stringify(p.name)}`); names.add(p.name);
+      if(!(typeof p.lat==="number"&&typeof p.lon==="number"&&Math.abs(p.lat)<=90&&Math.abs(p.lon)<=180)) errs.push(`places.json: ${p.name} bad lat/lon`);
+      for(const c of [...(p.primary||[]),...(p.featured||[])]) if(!codes.has(c)) errs.push(`places.json: ${p.name} unknown episode ${c}`); } } }
 const tagged=Object.keys(w.EP_TAGS||{}).filter(k=>(w.EP_TAGS[k]||[]).length).length;
 console.log(JSON.stringify({axis,eps:eps.length,seasons:seasons.size,cats:(w.ERA_CATS||[]).length,tagged,errs}));
 '''

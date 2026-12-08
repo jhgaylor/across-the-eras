@@ -19,6 +19,8 @@ for slug in sorted(os.listdir(ROOT)):
             print(f"skip {slug}: missing {req}", file=sys.stderr); d = None; break
     if not d: continue
     entry = {k: d.get(k) for k in KEYS}
+    if os.path.isfile(os.path.join(ROOT, slug, "places.json")):
+        entry["places"] = True  # optional town map; the explorer only fetches it when flagged
     try:
         episodes = json.load(open(os.path.join(ROOT, slug, "episodes.json")))
         candidates = [ep for ep in episodes if ep.get("img")]

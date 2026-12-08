@@ -73,6 +73,30 @@ posthog.init('phc_tx8PYa33kcFgtTxUz3DwJG7FqGoRpyUSjzwKJEmf4xjP', {api_host: 'htt
   </div>
 </section>
 
+<section class="placemap-wrap" id="placeWrap" hidden>
+  <div class="chart-toolbar">
+    <div class="chart-copy">
+      <div class="chart-title">Town map <span id="placeSummary"></span></div>
+      <div class="legend-hint">Bubble size = episodes in your current filters. Click a town to see its episodes.</div>
+    </div>
+    <div class="chart-actions">
+      <div class="seg" role="group" aria-label="Count towns by">
+        <button id="placeModeMain" class="btn small on" aria-pressed="true" title="Where the episode's case happens">Main setting</button>
+        <button id="placeModeAny" class="btn small" aria-pressed="false" title="Every town the episode visits, incl. home bases">Any appearance</button>
+      </div>
+      <button id="togglePlaces" class="btn primary" aria-expanded="true">Hide town map</button>
+    </div>
+  </div>
+  <div class="placemap-body" id="placeBody">
+    <div class="placemap" id="placeMap"><div class="muted tiny">Loading map…</div></div>
+    <div class="placemap-tip" id="placeTip" hidden></div>
+    <div class="placemap-foot">
+      <div id="placeElsewhere" class="chips"></div>
+      <div class="credits" id="placeCredit"></div>
+    </div>
+  </div>
+</section>
+
 <main class="layout">
   <div class="mobile-bar">
     <input id="searchMobile" type="search" placeholder="Search episodes…" autocomplete="off">
@@ -102,6 +126,11 @@ posthog.init('phc_tx8PYa33kcFgtTxUz3DwJG7FqGoRpyUSjzwKJEmf4xjP', {api_host: 'htt
       <div class="fgroup-title">Guest character <span class="muted">(min. 2 eps)</span></div>
       <select id="charSelect"><option value="">Anyone</option></select>
       <div class="muted tiny" id="regularsNote"></div>
+    </div>
+
+    <div class="fgroup" id="placeGroup" hidden>
+      <div class="fgroup-title">Town</div>
+      <select id="placeSelect"><option value="">Anywhere</option></select>
     </div>
 
     <div class="fgroup">
@@ -152,6 +181,7 @@ posthog.init('phc_tx8PYa33kcFgtTxUz3DwJG7FqGoRpyUSjzwKJEmf4xjP', {api_host: 'htt
 <div id="notfound" hidden class="empty"><h2>No such show</h2><p><a href="/">All shows</a></p></div>
 
 <script src="/filter.js"></script>
+<script src="/placemap.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

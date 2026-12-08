@@ -18,12 +18,13 @@ function loadShow(slug) {
   const show = JSON.parse(fs.readFileSync(path.join(dir, "show.json"), "utf8"));
   const episodes = JSON.parse(fs.readFileSync(path.join(dir, "episodes.json"), "utf8"));
   let cast = {}; try { cast = JSON.parse(fs.readFileSync(path.join(dir, "cast.json"), "utf8")); } catch { }
+  let places = null; try { places = JSON.parse(fs.readFileSync(path.join(dir, "places.json"), "utf8")); } catch { } // optional town map
   const eras = loadWindowScript(path.join(dir, "eras.js"));
   const tags = loadWindowScript(path.join(dir, "tags.js"));
   const axis = eras.CHART_AXIS || show.axis || "season";
   const model = ATE.prepare({
     episodes, cast, epTags: tags.EP_TAGS || {}, tagDefs: tags.TAG_DEFS || {},
-    eraCats: eras.ERA_CATS || [], eras: eras.ERAS || {}, seasonMeta: eras.SEASON_META || {}, axis,
+    eraCats: eras.ERA_CATS || [], eras: eras.ERAS || {}, seasonMeta: eras.SEASON_META || {}, axis, places,
   });
   // Tag usage counts + character list are handy for tool responses; compute once.
   const tagCounts = {};
