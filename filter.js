@@ -15,13 +15,14 @@
   const GENERIC = /^(unsub|reporter|clerk|medical examiner|dispatcher|police chief|fbi agent|swat|lawyer|judge|prosecutor|attorney|technician|forensic tech|officer|police officer #\d|demon|demons|sheriff|coroner|nurse|bartender|vampire|vampires|unknown|waitress|waiter|doctor|cop|police officer|deputy|angel|angels|reaper|man|woman|girl|boy|guy|bystander|security guard|paramedic|hunter|priest|reporter|receptionist|clerk|detective|teacher|mother|father|husband|wife|kid|jogger|driver|customer|orderly|agent|soldier|witch|ghost|shapeshifter|werewolf|djinn|zombie|leviathan|crossroads demon|hostess|maid|butler|announcer|voice|narrator|young sam|young dean|dean winchester|sam winchester)$/i;
 
   function emptyState() {
-    return { seasons: new Set(), tags: new Set(), eras: [], char: "", q: "", minRating: 0, sort: "air", hideWatched: false, onlyWatched: false };
+    return { seasons: new Set(), tags: new Set(), eras: [], char: "", place: "", placeAny: false, q: "", minRating: 0, sort: "air", hideWatched: false, onlyWatched: false };
   }
 
   // Decorate raw episodes.json rows in place (idx, code, tags Set incl. auto premiere/finale, guests, hay)
   // and return the derived show model everything else consumes.
-  function prepare({ episodes, cast = {}, epTags = {}, tagDefs = {}, eraCats = [], eras = {}, seasonMeta = {}, axis = "season" }) {
+  function prepare({ episodes, cast = {}, epTags = {}, tagDefs = {}, eraCats = [], eras = {}, seasonMeta = {}, axis = "season", places = null }) {
     const eps = episodes;
+    const placeList = preparePlaces(places);
     eps.forEach((e, i) => { e.idx = i + 1; });
     const perSeason = {};
     eps.forEach(e => { perSeason[e.s] = Math.max(perSeason[e.s] || 0, e.e); });
@@ -33,7 +34,9 @@
       if (e.e === perSeason[e.s]) e.tags.add("finale");
       e.guests = cast[e.id] || [];
       e.guests.forEach(([c]) => { charCount[c] = (charCount[c] || 0) + 1; });
-      e.hay = `${e.code} ${e.title} ${e.summary} ${e.guests.map(g => g.join(" ")).join(" ")}`.toLowerCase();
+      e.towns = placeList ? placeList.main.get(e.code) || [] : [];    // where the case happens
+      e.townsAll = placeList ? placeList.any.get(e.code) || [] : [];  // every town the episode visits (⊇ towns)
+      e.hay = `${e.code} ${e.title} ${e.summary} ${e.guests.map(g => g.join(" ")).join(" ")} ${e.towns.join(" ")}`.toLowerCase();
     });
     tagDefs.premiere = tagDefs.premiere || { label: "Season premiere" };
     tagDefs.finale = tagDefs.finale || { label: "Season finale" };
@@ -42,7 +45,23 @@
     const units = axis === "episode"
       ? eps.map(e => ({ n: e.idx, label: `${e.s}×${String(e.e).padStart(2, "0")}`, season: e.s, ep: e, title: `S${e.s}E${String(e.e).padStart(2, "0")} · ${e.title}` }))
       : seasons.map(s => ({ n: s, label: String(s), season: s, title: `Season ${s} (${(seasonMeta[s] || {}).years || "?"})` }));
-    return { eps, seasons, units, charCount, tagDefs, eraCats, eras, seasonMeta, axis, bars: bars(eraCats, eras) };
+    return { eps, seasons, units, charCount, tagDefs, eraCats, eras, seasonMeta, axis, bars: bars(eraCats, eras),
+      places: placeList ? placeList.list : [], placesCredit: placeList ? placeList.credit : null };
+  }
+
+  // Optional shows/<slug>/places.json → {list, credit, main: code→[names], any: code→[names]}.
+  // Each place: {name, lat, lon, primary:[codes], featured:[codes]}; "primary" = the episode's case is there,
+  // "featured" = the episode shows the town at all (a superset — the bunker town shows up far more than it's the setting).
+  function preparePlaces(places) {
+    if (!places || !Array.isArray(places.places) || !places.places.length) return null;
+    const main = new Map(), any = new Map();
+    const push = (m, k, v) => { if (!m.has(k)) m.set(k, []); if (!m.get(k).includes(v)) m.get(k).push(v); };
+    const list = places.places.map(p => {
+      const primary = [...new Set(p.primary || [])], featured = [...new Set([...(p.primary || []), ...(p.featured || [])])];
+      primary.forEach(c => push(main, c, p.name)); featured.forEach(c => push(any, c, p.name));
+      return { name: p.name, lat: p.lat, lon: p.lon, primary, featured };
+    });
+    return { list, credit: places.credit || null, main, any };
   }
 
   // Every bar on the chart, flattened: {name,s1,s2,bg,fg,cat (label),catKey,row}
@@ -74,6 +93,7 @@
       if (state.seasons.size && !state.seasons.has(e.s)) return false;
       for (const t of state.tags) if (!e.tags.has(t)) return false;
       if (state.char && !e.guests.some(([c]) => c === state.char)) return false;
+      if (state.place && !((state.placeAny ? e.townsAll : e.towns) || []).includes(state.place)) return false;
       if (state.minRating && !(e.rating >= state.minRating)) return false;
       if (state.hideWatched && watched.has(e.id)) return false;
       if (state.onlyWatched && !watched.has(e.id)) return false;
@@ -92,12 +112,13 @@
     if (state.tags.size) p.set("t", [...state.tags].join(","));
     if (state.eras.length) p.set("e", JSON.stringify(state.eras.map(e => [e.cat, e.name])));
     if (state.char) p.set("c", state.char); if (state.q) p.set("q", state.q);
+    if (state.place) p.set("pl", state.place); if (state.placeAny) p.set("pa", "1");
     if (state.minRating) p.set("r", state.minRating); if (state.sort !== "air") p.set("o", state.sort);
     if (extra.ep) p.set("ep", extra.ep);
     return p.toString();
   }
   // Parse a hash into a fresh state. Unknown tags / eras are dropped, exactly as the browser does.
-  function hashToState(hash, { tagDefs = {}, bars: allBars = [] } = {}) {
+  function hashToState(hash, { tagDefs = {}, bars: allBars = [], places = [] } = {}) {
     const state = emptyState();
     const p = new URLSearchParams((hash || "").replace(/^#/, ""));
     (p.get("s") || "").split(",").filter(Boolean).forEach(x => state.seasons.add(+x));
@@ -109,6 +130,8 @@
       });
     } catch { }
     state.char = p.get("c") || "";
+    const pl = p.get("pl") || ""; if (places.some(x => x.name === pl)) state.place = pl;
+    state.placeAny = p.get("pa") === "1";
     state.q = (p.get("q") || "").toLowerCase();
     state.minRating = +(p.get("r") || 0);
     state.sort = p.get("o") || "air";

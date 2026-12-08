@@ -67,6 +67,18 @@ function resolveCharacter(model, raw) {
   if (partial.length) return { char: partial[0], warnings: partial.length > 1 ? [`Character "${raw}" matched ${partial.length} names; using "${partial[0]}" (most episodes). Others: ${partial.slice(1, 6).join(", ")}. Use search_characters to pick exactly.`] : [] };
   return { char: "", warnings: [`No guest character matches "${raw}". Note: series regulars usually aren't in the guest list — use the roster rows on the chart (eras) instead. ${model.show?.regularsNote || ""}`.trim()] };
 }
+// Towns (shows with a places.json). Exact, then prefix, then substring; most-episodes wins ties.
+function resolvePlace(model, raw) {
+  if (!raw) return { place: "", warnings: [] };
+  if (!model.places.length) return { place: "", warnings: [`This show has no town map, so "place" is ignored.`] };
+  const q = norm(raw).replace(/,.*$/, "").trim(); // "Lawrence, Kansas" → "lawrence"
+  const n = p => p.primary.length * 1000 + p.featured.length;
+  const exact = model.places.find(p => norm(p.name) === q);
+  if (exact) return { place: exact.name, warnings: [] };
+  const hits = model.places.filter(p => norm(p.name).startsWith(q)).concat(model.places.filter(p => !norm(p.name).startsWith(q) && norm(p.name).includes(q))).sort((a, b) => n(b) - n(a));
+  if (hits.length) return { place: hits[0].name, warnings: hits.length > 1 ? [`Town "${raw}" matched ${hits.length} places; using "${hits[0].name}". Others: ${hits.slice(1, 6).map(p => p.name).join(", ")}.`] : [] };
+  return { place: "", warnings: [`No town matches "${raw}". get_show lists the towns with the most episodes.`] };
+}
 const codeOf = x => { const m = /^s?(\d{1,2})[xe.](\d{1,3})$/i.exec(String(x).trim()); return m ? `S${m[1].padStart(2, "0")}E${m[2].padStart(2, "0")}` : String(x).trim().toUpperCase(); };
 function watchedSet(model, watched = []) {
   const s = new Set();
@@ -80,6 +92,8 @@ const FILTERS = {
   eras: z.array(z.string()).optional().describe('Chart bars to filter by, e.g. ["Glory"] or ["Big Bads & mini-bosses: Glory"]. Multiple = union (like shift-click). Get exact names from get_show.'),
   tags: z.array(z.string()).optional().describe("Vibes/tags (keys or labels from get_show). Multiple = ALL must match. 'premiere' and 'finale' always exist."),
   character: z.string().optional().describe("A guest character name (see search_characters). Series regulars are usually chart rows, not guests."),
+  place: z.string().optional().describe('A town from the show\'s town map, e.g. "Lawrence" (only shows whose get_show lists towns)'),
+  placeMatch: z.enum(["primary", "any"]).optional().describe("primary (default): the episode's case happens there. any: the town appears in the episode at all"),
   query: z.string().optional().describe("Free-text search over code, title, summary and guest cast/actor names"),
   minRating: z.number().min(0).max(10).optional().describe("Minimum TVmaze rating, e.g. 8.5"),
   sort: z.enum(["air", "airdesc", "rating"]).optional().describe("air (default, chronological), airdesc, or rating"),
@@ -95,6 +109,7 @@ function buildState(entry, args) {
   const er = resolveEras(model, args.eras || []); state.eras = er.eras; warnings.push(...er.warnings);
   const tg = resolveTags(model, args.tags || []); state.tags = tg.tags; warnings.push(...tg.warnings);
   const ch = resolveCharacter({ ...model, show: entry.show }, args.character); state.char = ch.char; warnings.push(...ch.warnings);
+  const pl = resolvePlace(model, args.place); state.place = pl.place; state.placeAny = args.placeMatch === "any"; warnings.push(...pl.warnings);
   state.q = norm(args.query || "");
   state.minRating = +(args.minRating || 0);
   state.sort = args.sort || "air";
@@ -112,6 +127,8 @@ function epSummary(entry, e, { full = false } = {}) {
     tags: [...e.tags].filter(t => model.tagDefs[t]).map(t => model.tagDefs[t].label),
     summary: e.summary, url: epUrl(slug, e),
   };
+  if (e.towns.length) out.towns = e.towns;
+  if (full && e.townsAll.length > e.towns.length) out.alsoVisits = e.townsAll.filter(t => !e.towns.includes(t));
   const meta = model.seasonMeta[e.s] || {};
   if (meta.showrunner) out.showrunner = meta.showrunner;
   if (full) {
@@ -180,12 +197,18 @@ get the user's confirmation, then call submit_show. A successful submission open
       regularsNote: show.regularsNote,
       topGuestCharacters: model.characters.slice(0, 40).map(([name, count]) => ({ name, episodes: count })),
       totalGuestCharacters: model.characters.length,
+      ...(model.places.length ? { towns: {
+        count: model.places.length, credit: model.placesCredit,
+        note: "Pass a town as find_episodes `place`. episodes = the case happens there; appearances = it shows up at all.",
+        top: model.places.slice().sort((a, b) => b.primary.length - a.primary.length || b.featured.length - a.featured.length).slice(0, 40)
+          .map(p => ({ name: p.name, episodes: p.primary.length, appearances: p.featured.length })),
+      } } : {}),
     });
   });
 
   server.registerTool("find_episodes", {
     title: "Find episodes",
-    description: "Filter a show's episodes exactly like the site's sidebar/chart: seasons, chart bars (eras), vibes/tags, guest character, free text, min rating, sort, and an optional watched list. Returns matching episodes plus a url that opens the same filters on the site. Unknown names come back as `warnings` — read them.",
+    description: "Filter a show's episodes exactly like the site's sidebar/chart: seasons, chart bars (eras), vibes/tags, guest character, town (shows with a town map), free text, min rating, sort, and an optional watched list. Returns matching episodes plus a url that opens the same filters on the site. Unknown names come back as `warnings` — read them.",
     inputSchema: { slug: z.string(), ...FILTERS, limit: z.number().int().min(1).max(200).optional().describe("Max episodes to return (default 50)"), offset: z.number().int().min(0).optional() },
   }, async (args) => {
     const entry = showOrThrow(args.slug);
@@ -196,7 +219,7 @@ get the user's confirmation, then call submit_show. A successful submission open
     track("mcp_find_episodes", { show: entry.slug, results: list.length, filters: Object.keys(args).filter(k => k !== "slug" && args[k] != null) });
     return text({
       show: entry.slug, total: list.length, returned: Math.min(limit, Math.max(0, list.length - offset)), offset,
-      appliedFilters: { seasons: [...state.seasons], eras: state.eras.map(e => `${e.cat}: ${e.name}`), tags: [...state.tags], character: state.char || undefined, query: state.q || undefined, minRating: state.minRating || undefined, sort: state.sort },
+      appliedFilters: { seasons: [...state.seasons], eras: state.eras.map(e => `${e.cat}: ${e.name}`), tags: [...state.tags], character: state.char || undefined, place: state.place ? `${state.place} (${state.placeAny ? "any appearance" : "primary setting"})` : undefined, query: state.q || undefined, minRating: state.minRating || undefined, sort: state.sort },
       warnings, url,
       episodes: list.slice(offset, offset + limit).map(e => epSummary(entry, e)),
     });

@@ -53,6 +53,21 @@ const { StreamableHTTPClientTransport } = require("@modelcontextprotocol/sdk/cli
   st = ATE.emptyState(); st.eras = [newsroom.model.bars[0]];
   const nr = ATE.filter(newsroom.model.eps, st, { axis: "episode" });
   assert.ok(nr.length && nr.every(e => e.idx >= newsroom.model.bars[0].s1 && e.idx <= newsroom.model.bars[0].s2), "episode-axis era filter uses idx");
+  // town map (supernatural/places.json): primary vs any-appearance, URL round trip, unknown towns dropped
+  const spn = shows.get("supernatural").model;
+  assert.ok(spn.places.length > 250, "supernatural town map loads");
+  assert.deepEqual(spn.byCode.get("S01E01").towns, ["Jericho"]);
+  assert.ok(spn.byCode.get("S01E01").townsAll.includes("Palo Alto"), "featured towns include passing visits");
+  st = ATE.emptyState(); st.place = "Lebanon";
+  const lebMain = ATE.filter(spn.eps, st, { axis: spn.axis });
+  st.placeAny = true;
+  const lebAny = ATE.filter(spn.eps, st, { axis: spn.axis });
+  assert.ok(lebMain.length > 0 && lebAny.length > lebMain.length * 2, "any-appearance is a superset");
+  assert.ok(lebMain.every(e => e.towns.includes("Lebanon")));
+  const ph = ATE.hashToState("#" + ATE.stateToHash(st), { places: spn.places });
+  assert.equal(ph.state.place, "Lebanon"); assert.equal(ph.state.placeAny, true);
+  assert.equal(ATE.hashToState("#pl=Atlantis", { places: spn.places }).state.place, "", "unknown town dropped");
+  assert.equal(model.places.length, 0, "shows without places.json have none");
   console.log("✓ filter.js");
 
   // ---- anonymous submission validation + safe file generation ----
@@ -130,6 +145,13 @@ const { StreamableHTTPClientTransport } = require("@modelcontextprotocol/sdk/cli
   const fe = await call("find_episodes", { slug: "buffy", eras: ["glory"], tags: ["Gut-punch"], sort: "rating" });
   assert.ok(fe.total > 0 && !fe.warnings.some(w => /^No chart bar/.test(w)), "loose era + tag label resolve"); assert.ok(fe.warnings.some(w => /matched 4 bars/.test(w)), "ambiguity warned"); assert.ok(fe.url.includes("#"), "share url");
   assert.ok(fe.episodes.every(e => e.season === 5), "glory → season 5");
+  const town = await call("find_episodes", { slug: "supernatural", place: "lawrence, kansas" });
+  assert.ok(town.total > 0 && town.episodes.every(e => e.towns.includes("Lawrence")), "place filter via MCP");
+  assert.ok(town.url.includes("pl=Lawrence"), "town in share url");
+  const spnShow = await call("get_show", { slug: "supernatural" });
+  assert.ok(spnShow.towns && spnShow.towns.top.length && spnShow.towns.credit.label, "get_show lists towns with credit");
+  const noTown = await call("find_episodes", { slug: "buffy", place: "Sunnydale" });
+  assert.ok(noTown.warnings.some(w => /no town map/.test(w)), "place on a show without a map warns");
   const bad = await call("find_episodes", { slug: "buffy", eras: ["nonsense bar"], tags: ["nope"] });
   assert.equal(bad.warnings.length, 2, "warnings for unknown era + tag");
   const ge = await call("get_episode", { slug: "buffy", episode: "5x16" }); assert.equal(ge.title, "The Body"); assert.ok(ge.context && ge.guestCast && ge.next);

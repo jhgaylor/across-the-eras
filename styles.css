@@ -188,3 +188,26 @@ select{width:100%;padding:9px;border-radius:0;border:1px solid var(--line);backg
 .axis-episode .chart{--label:150px;grid-template-columns:var(--label) repeat(var(--cols),minmax(58px,1fr));min-width:calc(var(--label) + var(--cols) * 60px);font-size:11px}
 .axis-episode .chart .hdr.ep{font-weight:500;font-size:10.5px;color:#ddd4c8;padding:5px 1px}.axis-episode .chart .hdr.ep:hover{color:#fff}.axis-episode .chart .hdr .muted{font-weight:400}.axis-episode .chart .bar{padding:4px;font-size:10.5px}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+
+/* town map (shows with places.json) */
+.placemap-wrap{padding:20px 24px 14px;border-bottom:1px solid var(--line);background:var(--paper-light)}
+.placemap-body{position:relative;max-width:1100px;margin:0 auto}
+.placemap-svg{display:block;width:100%;height:auto}
+.placemap-land{fill:var(--paper-deep);stroke:var(--line);stroke-width:.8;stroke-linejoin:round}
+.placemap-dot{fill:var(--brand);fill-opacity:.55;stroke:var(--brand-deep);stroke-width:1;cursor:pointer;transition:fill-opacity .12s}
+.placemap-dot:hover,.placemap-dot:focus{fill-opacity:.9;outline:none;stroke:var(--ink);stroke-width:2}
+.placemap-dot.zero{fill:var(--muted);fill-opacity:.25;stroke:none;cursor:default;pointer-events:none}
+.placemap-dot.dim{fill-opacity:.18;stroke-opacity:.3}
+.placemap-dot.on{fill-opacity:1;stroke:var(--ink);stroke-width:2.5}
+.placemap-label{font-family:var(--mono);font-size:12px;fill:var(--ink);paint-order:stroke;stroke:var(--paper-light);stroke-width:3px;pointer-events:none}
+.placemap-label.on{font-weight:600}
+.placemap-tip{position:absolute;z-index:5;max-width:280px;padding:8px 10px;background:var(--night);color:var(--paper-light);font-size:13px;line-height:1.35;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.placemap-tip .muted{color:#b9b7b0}.placemap-tip .tiny{margin-top:4px;font-family:var(--mono);font-size:11px}
+.placemap-foot{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-top:6px}
+.placemap-foot .credits{margin:0!important}
+.seg{display:inline-flex}.seg .btn{border-color:var(--line);color:var(--muted)}.seg .btn+.btn{border-left:0}
+.seg .btn.on{background:var(--ink);border-color:var(--ink);color:var(--paper-light)}
+.chip.place.ghost{opacity:.6;border-style:dashed}
+
+@media(max-width:900px){.placemap-wrap{padding:14px 12px 12px}.placemap-label{font-size:18px}}
+@media(max-width:600px){.placemap-label{font-size:26px;stroke-width:5px}}

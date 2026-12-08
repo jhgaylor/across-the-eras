@@ -237,6 +237,7 @@
     "episodeCount": 327,
     "seasons": 15,
     "axis": "season",
+    "places": true,
     "image": "https://static.tvmaze.com/uploads/images/medium_landscape/5/12728.jpg"
   },
   {
