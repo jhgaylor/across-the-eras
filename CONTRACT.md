@@ -79,8 +79,9 @@ Adds a "Town map" panel, a Town filter (`#pl=<name>`, `&pa=1` for any appearance
 filters. Shape: `{"credit": {"label", "url", "source"}, "places": [{"name", "lat", "lon", "primary": ["S01E01"],
 "featured": ["S01E01","S07E06"]}]}`. `primary` = the episode's story happens there; `featured` = the town appears at
 all (the engine treats it as a superset of `primary`). Names must be unique; codes must exist in episodes.json.
-`credit.label` is required: say whose data it is. The map draws the lower 48 (`assets/us-states.json`); anything
-outside is listed under the map as an "off the map" chip. Run `scripts/build-index.py` after adding one, so the
+`credit.label` is required: say whose data it is. The map draws the lower 48 (`assets/us-states.json`); a town
+outside the map's rectangular frame (e.g. Alaska) is listed under it as an "off the map" chip. Southern Canada and
+northern Mexico fall inside the frame and would be drawn past the outline. Run `scripts/build-index.py` after adding one, so the
 index flags the show and the explorer fetches it.
 
 ## Rules for show agents

@@ -150,6 +150,15 @@ const { StreamableHTTPClientTransport } = require("@modelcontextprotocol/sdk/cli
   assert.ok(town.url.includes("pl=Lawrence"), "town in share url");
   const spnShow = await call("get_show", { slug: "supernatural" });
   assert.ok(spnShow.towns && spnShow.towns.top.length && spnShow.towns.credit.label, "get_show lists towns with credit");
+  const river = await call("find_episodes", { slug: "supernatural", place: "river" });
+  assert.notEqual(river.appliedFilters.place.split(" (")[0], "Fall River", "prefix matches beat substring matches");
+  const blank = await call("find_episodes", { slug: "supernatural", place: ", Kansas" });
+  assert.equal(blank.appliedFilters.place, undefined, "an empty town query applies no town");
+  assert.ok(blank.warnings.some(w => /No town matches/.test(w)));
+  const rp = await call("find_episodes", { slug: "supernatural", place: "River Pass, Colorado" });
+  assert.equal(rp.appliedFilters.place.split(" (")[0], "River Pass, Colorado", "comma names match exactly");
+  const modeOnly = await call("share_link", { slug: "buffy", placeMatch: "any" });
+  assert.ok(!modeOnly.url.includes("pa=1"), "no stray mode flag without a town");
   const noTown = await call("find_episodes", { slug: "buffy", place: "Sunnydale" });
   assert.ok(noTown.warnings.some(w => /no town map/.test(w)), "place on a show without a map warns");
   const bad = await call("find_episodes", { slug: "buffy", eras: ["nonsense bar"], tags: ["nope"] });

@@ -112,7 +112,7 @@
     if (state.tags.size) p.set("t", [...state.tags].join(","));
     if (state.eras.length) p.set("e", JSON.stringify(state.eras.map(e => [e.cat, e.name])));
     if (state.char) p.set("c", state.char); if (state.q) p.set("q", state.q);
-    if (state.place) p.set("pl", state.place); if (state.placeAny) p.set("pa", "1");
+    if (state.place) p.set("pl", state.place); if (state.place && state.placeAny) p.set("pa", "1");
     if (state.minRating) p.set("r", state.minRating); if (state.sort !== "air") p.set("o", state.sort);
     if (extra.ep) p.set("ep", extra.ep);
     return p.toString();

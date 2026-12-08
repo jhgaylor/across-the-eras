@@ -33,7 +33,7 @@
 {"name": "Salvation", "lat": 43.1243, "lon": -93.4514, "primary": ["S01E21"], "featured": ["S01E21", "S01E22"]},
 {"name": "Blue Earth", "lat": 44.011, "lon": -94.0561, "primary": ["S05E17"], "featured": ["S01E21", "S05E17"]},
 {"name": "Lincoln", "lat": 40.8089, "lon": -96.7078, "primary": ["S01E22"], "featured": ["S01E21", "S01E22", "S03E01"]},
-{"name": "Jefferson City", "lat": 43.0103, "lon": -88.8024, "primary": [], "featured": ["S01E22"]},
+{"name": "Jefferson City", "lat": 38.5767, "lon": -92.1735, "primary": [], "featured": ["S01E22"]},
 {"name": "Sioux Falls", "lat": 43.5476, "lon": -96.7294, "primary": ["S04E02", "S04E21", "S05E07", "S05E14", "S05E15", "S05E18", "S06E04", "S06E11", "S06E20", "S11E12"], "featured": ["S01E22", "S02E01", "S02E02", "S02E14", "S02E22", "S03E03", "S03E04", "S03E10", "S03E15", "S03E16", "S04E01", "S04E02", "S04E10", "S04E14", "S04E20", "S04E21", "S04E22", "S05E02", "S05E03", "S05E04", "S05E07", "S05E10", "S05E14", "S05E15", "S05E18", "S05E20", "S05E21", "S05E22", "S06E01", "S06E04", "S06E06", "S06E11", "S06E12", "S06E14", "S06E15", "S06E16", "S06E17", "S06E18", "S06E19", "S06E20", "S06E21", "S06E22", "S07E01", "S07E02", "S07E03", "S08E23", "S09E19", "S11E12", "S12E06", "S12E22", "S13E09", "S13E10", "S14E03"]},
 {"name": "Shiloh County", "lat": 44.054, "lon": -103.1364, "primary": ["S02E01"], "featured": ["S02E01"]},
 {"name": "Medford", "lat": 45.1391, "lon": -90.3461, "primary": ["S02E02"], "featured": ["S02E02"]},

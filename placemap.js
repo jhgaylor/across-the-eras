@@ -35,6 +35,7 @@
 
     // counts: Map name → episodes; selected: town name or ""
     function update(counts, selected) {
+      const focused = svg.contains(document.activeElement) ? document.activeElement.getAttribute("data-name") : null;
       dots.innerHTML = ""; labels.innerHTML = "";
       const max = Math.max(1, ...counts.values());
       const radius = n => n ? 3 + 19 * Math.sqrt(n / max) : 1.6;
@@ -42,6 +43,7 @@
       onMap.slice().sort((a, b) => (counts.get(b.name) || 0) - (counts.get(a.name) || 0)).forEach(p => {
         const n = counts.get(p.name) || 0;
         const c = svgEl("circle", { cx: p.x.toFixed(1), cy: p.y.toFixed(1), r: radius(n).toFixed(1), class: "placemap-dot" + (n ? "" : " zero") + (p.name === selected ? " on" : selected ? " dim" : "") });
+        c.setAttribute("data-name", p.name);
         if (n) {
           c.setAttribute("tabindex", "0"); c.setAttribute("role", "button");
           c.setAttribute("aria-label", `${p.name}: ${n} episode${n === 1 ? "" : "s"}`);
@@ -54,6 +56,8 @@
         }
         dots.appendChild(c);
       });
+      // the rebuild drops focus; put it back on the same town (keyboard picks keep their place)
+      if (focused) { const again = [...dots.children].find(c => c.getAttribute("data-name") === focused && c.hasAttribute("tabindex")); if (again) again.focus(); }
       // label the biggest few plus the selection
       const top = onMap.filter(p => counts.get(p.name)).sort((a, b) => counts.get(b.name) - counts.get(a.name)).slice(0, 6).map(p => p.name);
       onMap.filter(p => top.includes(p.name) || p.name === selected).forEach(p => {

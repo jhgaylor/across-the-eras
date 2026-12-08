@@ -71,13 +71,18 @@ function resolveCharacter(model, raw) {
 function resolvePlace(model, raw) {
   if (!raw) return { place: "", warnings: [] };
   if (!model.places.length) return { place: "", warnings: [`This show has no town map, so "place" is ignored.`] };
-  const q = norm(raw).replace(/,.*$/, "").trim(); // "Lawrence, Kansas" → "lawrence"
-  const n = p => p.primary.length * 1000 + p.featured.length;
-  const exact = model.places.find(p => norm(p.name) === q);
+  const full = norm(raw), q = full.replace(/,.*$/, "").trim(); // "Lawrence, Kansas" → "lawrence"
+  const miss = { place: "", warnings: [`No town matches "${raw}". get_show lists the towns with the most episodes.`] };
+  // exact on the whole input first, so names that contain a comma ("River Pass, Colorado") still match exactly
+  const exact = model.places.find(p => norm(p.name) === full) || (q && model.places.find(p => norm(p.name) === q));
   if (exact) return { place: exact.name, warnings: [] };
-  const hits = model.places.filter(p => norm(p.name).startsWith(q)).concat(model.places.filter(p => !norm(p.name).startsWith(q) && norm(p.name).includes(q))).sort((a, b) => n(b) - n(a));
+  if (!q) return miss;
+  const n = p => p.primary.length * 1000 + p.featured.length, byN = (a, b) => n(b) - n(a);
+  const pre = model.places.filter(p => norm(p.name).startsWith(q)).sort(byN);
+  const sub = model.places.filter(p => !norm(p.name).startsWith(q) && norm(p.name).includes(q)).sort(byN);
+  const hits = pre.concat(sub);
   if (hits.length) return { place: hits[0].name, warnings: hits.length > 1 ? [`Town "${raw}" matched ${hits.length} places; using "${hits[0].name}". Others: ${hits.slice(1, 6).map(p => p.name).join(", ")}.`] : [] };
-  return { place: "", warnings: [`No town matches "${raw}". get_show lists the towns with the most episodes.`] };
+  return miss;
 }
 const codeOf = x => { const m = /^s?(\d{1,2})[xe.](\d{1,3})$/i.exec(String(x).trim()); return m ? `S${m[1].padStart(2, "0")}E${m[2].padStart(2, "0")}` : String(x).trim().toUpperCase(); };
 function watchedSet(model, watched = []) {
@@ -109,7 +114,7 @@ function buildState(entry, args) {
   const er = resolveEras(model, args.eras || []); state.eras = er.eras; warnings.push(...er.warnings);
   const tg = resolveTags(model, args.tags || []); state.tags = tg.tags; warnings.push(...tg.warnings);
   const ch = resolveCharacter({ ...model, show: entry.show }, args.character); state.char = ch.char; warnings.push(...ch.warnings);
-  const pl = resolvePlace(model, args.place); state.place = pl.place; state.placeAny = args.placeMatch === "any"; warnings.push(...pl.warnings);
+  const pl = resolvePlace(model, args.place); state.place = pl.place; state.placeAny = !!pl.place && args.placeMatch === "any"; warnings.push(...pl.warnings);
   state.q = norm(args.query || "");
   state.minRating = +(args.minRating || 0);
   state.sort = args.sort || "air";
